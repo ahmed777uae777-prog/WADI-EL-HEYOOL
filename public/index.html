@@ -648,6 +648,20 @@
   .tk-svc button{display:flex; flex-direction:column; align-items:center; gap:4px; padding:12px 8px; border:1.5px solid var(--border); border-radius:14px; background:var(--surface); cursor:pointer; font:inherit; font-size:13px; font-weight:800; color:var(--text); text-align:center; transition:.15s;}
   .tk-svc button span{font-size:22px;} .tk-svc button small{font-weight:500; font-size:11px; color:var(--text-muted);}
   .tk-svc button:hover{border-color:var(--primary);} .tk-svc button.on{border-color:var(--primary); background:var(--primary-tint); box-shadow:0 0 0 2px var(--primary-tint);}
+  .ir-bar{display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between;}
+  .ir-tbl{border-collapse:collapse; width:100%; font-size:12px; min-width:680px;}
+  .ir-tbl th{background:var(--surface-3,#eef1f1); padding:7px 4px; border:1px solid #d9d9d9; position:sticky; top:0;}
+  .ir-tbl td{border:1px solid #e1e1e1; padding:5px 4px; text-align:center; height:46px; vertical-align:middle;}
+  .ir-tbl td.per{font-weight:800; background:var(--surface); white-space:nowrap;} .ir-tbl td.per small{display:block; font-weight:400; font-size:10px; color:var(--text-muted);}
+  .ir-tbl td.ir-free{cursor:pointer; background:#f1fbf5; color:#1c7a45;} .ir-tbl td.ir-free:hover{background:#d8f3e3;}
+  .ir-tbl td.ir-busy{background:#fdecee; color:#7a1020;} .ir-tbl td.ir-mine{background:#e3edff; color:#1d3f8a; cursor:pointer; font-weight:700;}
+  .ir-tbl td.ir-past{background:#f2f2f2; color:#aaa;} .ir-tbl th.ir-today{background:#ffe066;}
+  .ir-free-l{background:#f1fbf5;} .ir-mine-l{background:#e3edff;} .ir-busy-l{background:#fdecee;} .ir-past-l{background:#f2f2f2;}
+  .ir-tools{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:8px 0 12px;}
+  .ir-tools label{display:flex; gap:8px; align-items:center; border:1.5px solid var(--border); border-radius:12px; padding:9px 10px; cursor:pointer; font-size:13px; font-weight:700; background:var(--surface);}
+  .ir-tools label:has(input:checked){border-color:var(--primary); background:var(--primary-tint);}
+  .ir-tools label.ir-sound{grid-column:1/-1; font-size:14.5px; padding:12px;} .ir-tools input{width:auto; margin:0;}
+  .ir-chip{display:inline-block; font-size:11.5px; padding:2px 8px; border-radius:999px; background:var(--primary-tint); margin:2px;}
   .sg-box{margin-top:10px; border:1px solid var(--border); border-radius:14px; background:var(--surface); padding:10px;}
   .sg-top{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-size:13.5px;}
   .sg-legend{display:flex; flex-wrap:wrap; gap:6px; font-size:11.5px; margin-bottom:8px; align-items:center;}
@@ -1635,6 +1649,22 @@
   </section>
 
   <!-- المبادرات والإنجازات: teachers document their year's work (evidence for إجادة); leadership evaluates -->
+  <section class="view" id="view-iroom">
+    <div class="card">
+      <div class="view-head"><h2>🎛️ حجز الغرفة التفاعلية</h2><p id="irIntro">احجز حصتك في الغرفة التفاعلية، وحدّد الأدوات التي تحتاجها (الصوت، الشاشة التفاعلية، الأجهزة اللوحية، نظارات الواقع الافتراضي...) ليجهّزها الدعم الفني قبل الحصة.</p></div>
+      <div class="ir-bar">
+        <button class="btn ghost sm" data-irweek="-1">→ الأسبوع السابق</button>
+        <b id="irWeekLbl"></b>
+        <button class="btn ghost sm" data-irweek="1">الأسبوع التالي ←</button>
+        <button class="btn ghost sm" data-irweek="0">هذا الأسبوع</button>
+      </div>
+      <div class="sg-legend" style="margin:8px 0"><span class="ir-free-l">متاحة — اضغط للحجز</span><span class="ir-mine-l">حجزك</span><span class="ir-busy-l">محجوزة</span><span class="ir-past-l">مضت</span><span>🔊 = مطلوب تشغيل الصوت · ✅ = جُهّزت الغرفة</span></div>
+      <div class="sg-wrap" style="max-height:none"><table class="ir-tbl" id="irGrid"></table></div>
+      <div class="lrc-block" id="irForm" hidden></div>
+      <div class="lrc-block" id="irMineBox"><div class="lrc-block-head"><h3>📋 حجوزاتي القادمة</h3></div><div id="irMine"></div></div>
+      <div class="lrc-block" id="irMgrBox" hidden><div class="lrc-block-head"><h3>🧰 تجهيز الغرفة — الحجوزات القادمة</h3><button class="btn ghost sm" id="irXls">⬇️ Excel</button></div><div id="irAll"></div></div>
+    </div>
+  </section>
   <section class="view" id="view-techsupport">
     <div class="card">
       <div class="view-head"><h2>🛠️ الدعم الفني للأجهزة المدرسية</h2><p id="tkIntro">اختر نوع الخدمة الفنية التي تحتاجها، وتابع طلبك حتى يُنجز.</p></div>
@@ -2196,6 +2226,7 @@
     {id:"teachersubs", icon:"🔄", title:"حصصي الاحتياطية", desc:"الحصص التي كُلّفت بتغطيتها"},
     {id:"lrc", icon:"🏛️", title:"مركز مصادر التعلم", desc:"حجز قاعة المصادر وأجهزة العرض لحصتك"},
     {id:"portfolio", icon:"🏅", title:"مبادراتي وإنجازاتي", desc:"وثّق أعمالك خلال السنة مع الشواهد لتقييمها في إجادة", accent:true},
+    {id:"iroom", icon:"🎛️", title:"حجز الغرفة التفاعلية", desc:"احجز حصتك وحدّد الأدوات: الصوت، الشاشة التفاعلية، الأجهزة اللوحية، الواقع الافتراضي"},
     {id:"techsupport", icon:"🛠️", title:"الدعم الفني للأجهزة", desc:"استشارة فنية، إنترنت، بروجكتر، برامج، طابعة، عمانتل وفني الشركة"},
     {id:"duty", icon:"🛡️", title:"مناوباتي", desc:"المناوبات المكلّف بها: تأكيد التنفيذ أو الاعتذار"},
     {id:"visits", icon:"📋", title:"توصيات الزيارات الإشرافية", desc:"تابع تنفيذ توصيات زياراتك وأرفق الشواهد"}
@@ -2208,6 +2239,7 @@
     // common task there (editing/building a teacher's weekly schedule, cell by cell or several
     // at once) instead of always landing wherever the tabs were last left.
     {id:"admintimetables", iconId:"adminteacherschedules", icon:"🛠️", title:"إعداد جداول المعلمين", desc:"تعديل جدول أي معلم حصة بحصة أو عدة حصص دفعة واحدة، وتصدير Excel/PDF", presetTab:"teacher"},
+    {id:"iroom", icon:"🎛️", title:"الغرفة التفاعلية", desc:"جدول حجوزات الغرفة التفاعلية والأدوات المطلوبة لكل حصة"},
     {id:"techsupport", icon:"🛠️", title:"الدعم الفني للأجهزة المدرسية", desc:"طلبات الخدمة الفنية وحالتها ومسؤولو الدعم الفني (أ. مريم الكعبي)"},
     {id:"adminplan", icon:"📋", title:"متابعة الخطة المدرسية", desc:"أهداف الخطة والإنماء المهني ومجلس الآباء: المنجز والمتأخر والقادم مع إشعارات", accent:true},
     {id:"adminreports", icon:"📥", title:"مركز التقارير", desc:"تنزيل البيانات والتقارير بصيغة PDF أو Excel", accent:true},
@@ -2227,6 +2259,7 @@
   ];
 
   const ICON_PATHS = {
+    iroom: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M7 11.5 9.5 9l2 2 3-3.5L17 11"/><circle cx="18.5" cy="6.5" r="0.6"/>',
     adminplan: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4"/><path d="m8.5 10 1.5 1.5 2.5-2.5M8.5 15.5l1.5 1.5 2.5-2.5"/><path d="M14.5 10.5h2M14.5 16h2"/>',
     adminreports: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 10v7m-3-3 3 3 3-3"/>',
     techsupport: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.1L4 16.7 7.3 20l5.3-5.3a4 4 0 0 0 5.1-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/><rect x="14" y="15" width="7" height="5" rx="1"/>',
@@ -2369,7 +2402,8 @@
     if(currentUser && !lrcLoaded && !window.__lrcLoading){ window.__lrcLoading = true; refreshLrcQuiet().finally(()=>{ window.__lrcLoading = false; }); }
     let items = [];
     if(currentUser && currentUser.role==="admin") items = ADMIN_TILES;
-    else if(currentUser && currentUser.role==="teacher" && isTechStaff()) items = [{id:"techsupport", icon:"🛠️", title:"طلبات الدعم الفني", desc:"طلبات المعلمين والإدارة: استشارة، إنترنت، بروجكتر، برامج، طابعة، عمانتل، فني الشركة", accent:true}];
+    else if(currentUser && currentUser.role==="teacher" && isTechStaff()) items = [{id:"techsupport", icon:"🛠️", title:"طلبات الدعم الفني", desc:"طلبات المعلمين والإدارة: استشارة، إنترنت، بروجكتر، برامج، طابعة، عمانتل، فني الشركة", accent:true},
+      {id:"iroom", icon:"🎛️", title:"تجهيز الغرفة التفاعلية", desc:"الحجوزات القادمة والأدوات المطلوب تجهيزها (الصوت، الشاشة، الأجهزة...)", accent:true}];
     else if(currentUser && currentUser.role==="teacher") items = isDataSpecialist() ? [{id:"absinbox", icon:"📥", title:"الغياب الوارد", desc:"غياب الطلاب المرسل من المعلمين", accent:true}] : TEACHER_SCHOOL_TILES.concat(TEACHER_TOOL_TILES);
     document.getElementById("dashboardGrid").innerHTML = items.map(tileHTML).join("");
     const note = document.getElementById("schoolNameNote");
@@ -2431,6 +2465,13 @@
         const fresh = (tk.list||[]).filter(x=>!before.has(x.id));
         if(had && fresh.length) toast(`🛠️ ${fresh.length===1?"طلب دعم فني جديد: "+fresh[0].cat+" — "+fresh[0].teacherName:fresh.length+" طلبات دعم فني جديدة"}`);
         if(document.getElementById("view-techsupport")?.classList.contains("active")) renderTech(false);
+        try{
+          const ib = new Set((ir.list||[]).map(x=>x.id)), ihad = (ir.list||[]).length>0 || window.__irPolled;
+          ir = await recApi("iroom"); window.__irPolled = true;
+          const nb = (ir.list||[]).filter(x=>!ib.has(x.id) && x.status!=="ملغى");
+          if(ihad && nb.length) toast(`🎛️ حجز جديد للغرفة التفاعلية: ${nb[0].teacherName} — ${nb[0].date} الحصة ${nb[0].period}${(nb[0].tools||[]).includes("sound")?" (مطلوب تشغيل الصوت)":""}`);
+          if(document.getElementById("view-iroom")?.classList.contains("active")) renderIroom(false);
+        }catch(_){}
         return;
       }
       if(currentUser.role==="teacher" && isDataSpecialist()){
@@ -2505,7 +2546,7 @@
     }
     // The database specialist account only ever sees the incoming-absences screen.
     if(currentUser && currentUser.role==="teacher" && isDataSpecialist() && id!=="absinbox" && id!=="identify") id = "absinbox";
-    if(currentUser && currentUser.role==="teacher" && isTechStaff() && id!=="techsupport" && id!=="identify") id = "techsupport";
+    if(currentUser && currentUser.role==="teacher" && isTechStaff() && id!=="techsupport" && id!=="iroom" && id!=="dashboard" && id!=="identify") id = "techsupport";
     document.querySelectorAll("section.view").forEach(s=>s.classList.remove("active"));
     const target = document.getElementById("view-"+id);
     if(target) target.classList.add("active");
@@ -2517,6 +2558,7 @@
     if(id==="portfolio" && currentUser) renderPortfolio(true);
     if(id==="duty" && currentUser) renderDuty(true);
     if(id==="techsupport" && currentUser) renderTech(true);
+    if(id==="iroom" && currentUser) renderIroom(true);
     if(id==="visits" && currentUser) renderVisits(true);
     if(id==="adminduty" && currentUser && currentUser.role==="admin"){ renderAdminDuty(true); }
     if(id==="adminvisits" && currentUser && currentUser.role==="admin") renderAdminVisits(true);
@@ -6041,6 +6083,100 @@ ${fields.map(f=>GAME_SPEC[f]).join(",\n")}
   document.getElementById("roPrint").onclick = ()=>{ const w = window.open("","_blank"); if(!w){ toast("اسمح بالنوافذ المنبثقة"); return; } w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>جدول المناوبة</title><style>body{font-family:Tahoma,Arial;padding:18px}h2{text-align:center}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #999;padding:6px;vertical-align:top}th{background:#E3EFEE}</style></head><body><h2>جدول المناوبة الأسبوعي — ${escapeHTML((schoolInfo&&schoolInfo.name)||"")}</h2><table>${rosterTable(roster.weekly,false)}</table></body></html>`); w.document.close(); setTimeout(()=>w.print(), 500); };
 
   /* ---------- teacher: duty ---------- */
+  /* ======================= حجز الغرفة التفاعلية ======================= */
+  const IR_TOOLS = [["sound","🔊","تشغيل الصوت (السماعات ونظام الصوت)"],["mic","🎤","ميكروفون لاسلكي"],["screen","🖥️","الشاشة التفاعلية"],["projector","📽️","جهاز العرض"],["pc","💻","حاسوب المعلم"],["tablets","📱","الأجهزة اللوحية"],["vr","🥽","نظارات الواقع الافتراضي"],["doccam","📷","الكاميرا الوثائقية"],["robots","🤖","أدوات الروبوت"],["printer3d","🖨️","الطابعة ثلاثية الأبعاد"],["wifi","🌐","الإنترنت والواي فاي"],["clickers","🗳️","أجهزة التصويت الإلكتروني"],["lights","💡","التعتيم والإضاءة"],["ac","❄️","التكييف"]];
+  const irTool = k => IR_TOOLS.find(x=>x[0]===k) || [k,"•",k];
+  let ir = {list:[], isMgr:false}, irWeek = 0, irSel = null;
+  function irWeekDates(){
+    const d = new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate() - d.getDay() + (d.getDay()>=5 ? 7 : 0) + irWeek*7); // Fri/Sat → next school week
+    return SCHOOL_DAYS.map((_,i)=>{ const x = new Date(d); x.setDate(d.getDate()+i); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); });
+  }
+  const irMine = b => currentUser && (b.teacherId===currentUser.teacherId || (currentUser.role==="admin" && b.teacherId==="admin"));
+  const irActive = () => (ir.list||[]).filter(b=>b.status!=="ملغى");
+  const irAt = (date, p) => irActive().find(b=>b.date===date && b.period===p);
+  function irToolsHTML(b){ return `${(b.tools||[]).map(k=>{ const t = irTool(k); return `<span class="ir-chip">${t[1]} ${escapeHTML(t[2].replace(/\s*\(.*\)/,""))}${k==="tablets"&&b.tablets?" ×"+b.tablets:""}</span>`; }).join("")||`<span style="font-size:12px;color:var(--text-muted)">بدون أدوات إضافية</span>`}`; }
+  function irClassGuess(date, p){
+    const me = meTeacher(); if(!me) return {};
+    const e = scheduleEntryFor(me.id, dateToArDay(date), p); if(!e) return {};
+    return {cls:(e.gradeId?gradeNameOf(e.gradeId):"")+(e.sectionId?" / "+sectionShort(e.sectionId):""), subject:subjectName(e.subjectId)};
+  }
+  function irFormHTML(date, p, b){
+    const g = b || irClassGuess(date, p), sel = new Set(b ? b.tools||[] : ["sound","screen"]);
+    return `<div class="lrc-block-head"><h3>${b?"✏️ تعديل حجز":"➕ حجز"} الغرفة التفاعلية — ${escapeHTML(dateToArDay(date)||"")} ${escapeHTML(date)} · الحصة ${p} <small style="font-weight:400">${PERIOD_TIMES_DISPLAY[p]||""}</small></h3><button class="btn ghost sm" data-irclose="1">✖</button></div>
+      <div class="row"><div class="field"><label>الصف / الشعبة</label><input type="text" id="irCls" value="${escapeHTML(g.cls||"")}" placeholder="مثال: السابع / 1"></div>
+        <div class="field"><label>المادة</label><input type="text" id="irSubj" value="${escapeHTML(g.subject||"")}"></div>
+        <div class="field"><label>عنوان الدرس / النشاط</label><input type="text" id="irLesson" value="${escapeHTML((b&&b.lesson)||"")}" placeholder="مثال: محاكاة دورة الماء بالواقع الافتراضي"></div></div>
+      <div style="font-weight:800;font-size:13.5px">الأدوات المطلوبة في الغرفة:</div>
+      <div class="ir-tools">${IR_TOOLS.map(([k,ic,lbl])=>`<label class="${k==="sound"?"ir-sound":""}"><input type="checkbox" data-irtool="${k}" ${sel.has(k)?"checked":""}> ${ic} ${escapeHTML(lbl)}${k==="tablets"?` <input type="number" id="irTabN" min="0" max="60" value="${(b&&b.tablets)||""}" placeholder="العدد" style="width:70px;padding:3px 6px">`:""}</label>`).join("")}</div>
+      <div class="field"><label>ملاحظات للدعم الفني (اختياري)</label><input type="text" id="irNotes" value="${escapeHTML((b&&b.notes)||"")}" placeholder="مثال: أحتاج تشغيل فيديو من يوتيوب بصوت عالٍ"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${b?`<button class="btn" data-irsave="${b.id}">💾 حفظ التعديل</button><button class="btn ghost" data-irdel="${b.id}">🗑️ إلغاء الحجز</button>`:`<button class="btn" data-irbook="${date}|${p}">✅ تأكيد الحجز</button>`}</div>`;
+  }
+  async function renderIroom(reload){
+    if(reload){ try{ ir = await recApi("iroom"); }catch(e){ toast("⚠️ تعذّر تحميل الحجوزات"); } }
+    if(ir.isMgr && currentUser && currentUser.role==="teacher" && !techMgrFlag && !(scheduleEntries||[]).some(e=>e.teacherId===currentUser.teacherId)) techMgrFlag = true;
+    const days = irWeekDates(), today = todayISO();
+    document.getElementById("irWeekLbl").textContent = `الأسبوع: ${days[0]} ← ${days[4]}`;
+    const tech = isTechStaff();
+    document.getElementById("irIntro").textContent = tech ? "الحجوزات القادمة للغرفة التفاعلية والأدوات المطلوب تجهيزها لكل حصة — جهّزها ثم اضغط «تم التجهيز» ليعرف المعلم أن الغرفة جاهزة."
+      : "احجز حصتك في الغرفة التفاعلية، وحدّد الأدوات التي تحتاجها (الصوت، الشاشة التفاعلية، الأجهزة اللوحية، نظارات الواقع الافتراضي...) ليجهّزها الدعم الفني قبل الحصة.";
+    const per = [1,2,3,4,5,6,7,8];
+    document.getElementById("irGrid").innerHTML = `<thead><tr><th>الحصة</th>${days.map((d,i)=>`<th class="${d===today?"ir-today":""}">${SCHOOL_DAYS[i]}<div style="font-weight:400;font-size:10.5px">${d.slice(5).replace("-","/")}</div></th>`).join("")}</tr></thead><tbody>${per.map(p=>`<tr><td class="per">${p}<small>${PERIOD_TIMES_DISPLAY[p]||""}</small></td>${days.map(d=>{
+      const b = irAt(d,p), past = d<today;
+      if(b){ const mine = irMine(b); const flags = `${(b.tools||[]).includes("sound")?"🔊":""}${b.ready?" ✅":""}`;
+        return `<td class="${mine?"ir-mine":"ir-busy"}" ${mine||ir.isMgr?`data-iropen="${b.id}"`:""} title="${escapeHTML(b.teacherName+" — "+(b.cls||"")+" "+(b.subject||""))}">${escapeHTML((b.teacherName||"").split(" ").slice(0,2).join(" "))}<div style="font-size:10.5px">${escapeHTML(b.cls||"")} ${flags}</div></td>`; }
+      if(past || tech) return `<td class="ir-past">${past?"":"—"}</td>`;
+      return `<td class="ir-free" data-irnew="${d}|${p}">متاحة</td>`;
+    }).join("")}</tr>`).join("")}</tbody>`;
+    const mine = irActive().filter(b=>irMine(b) && b.date>=today).sort((a,b)=>a.date.localeCompare(b.date)||a.period-b.period);
+    document.getElementById("irMineBox").hidden = tech;
+    document.getElementById("irMine").innerHTML = mine.length ? mine.map(b=>`<div style="padding:8px 0;border-bottom:1px solid var(--border)"><b>${escapeHTML(dateToArDay(b.date)||"")} ${escapeHTML(b.date)} · الحصة ${b.period}</b> — ${escapeHTML(b.cls||"")} ${escapeHTML(b.subject||"")} ${b.ready?`<span class="pill ok">✅ الغرفة جاهزة</span>`:`<span class="pill wait">⏳ بانتظار التجهيز</span>`}
+        <div>${irToolsHTML(b)}</div><div style="margin-top:4px"><button class="btn ghost sm" data-iropen="${b.id}">✏️ تعديل</button> <button class="btn ghost sm" data-irdel="${b.id}">🗑️ إلغاء</button></div></div>`).join("") : `<div style="color:var(--text-muted);text-align:center;padding:10px">لا توجد حجوزات قادمة — اختر خانة «متاحة» من الجدول</div>`;
+    document.getElementById("irMgrBox").hidden = !ir.isMgr;
+    if(ir.isMgr){
+      const up = irActive().filter(b=>b.date>=today).sort((a,b)=>a.date.localeCompare(b.date)||a.period-b.period);
+      document.getElementById("irAll").innerHTML = up.length ? `<div class="tbl-wrap"><table class="datatable"><thead><tr><th>الموعد</th><th>المعلم</th><th>الصف / المادة / الدرس</th><th>الأدوات المطلوبة</th><th>ملاحظات</th><th>التجهيز</th></tr></thead><tbody>${up.map(b=>`<tr>
+        <td style="white-space:nowrap"><b>${escapeHTML(dateToArDay(b.date)||"")}</b> ${escapeHTML(b.date)}<br>الحصة ${b.period} <small>${PERIOD_TIMES_DISPLAY[b.period]||""}</small></td>
+        <td>${escapeHTML(b.teacherName||"")}</td><td>${escapeHTML([b.cls,b.subject].filter(Boolean).join(" — "))}${b.lesson?`<div style="font-size:11.5px;color:var(--text-muted)">${escapeHTML(b.lesson)}</div>`:""}</td>
+        <td>${irToolsHTML(b)}</td><td style="font-size:12px">${escapeHTML(b.notes||"")}</td>
+        <td>${b.ready?`<span class="pill ok">✅ جاهزة</span><div style="font-size:11px">${escapeHTML(b.readyBy||"")}</div><button class="btn ghost sm" data-irready="${b.id}" data-v="0">↩</button>`:`<button class="btn sm" data-irready="${b.id}" data-v="1">✔ تم التجهيز</button>`}</td></tr>`).join("")}</tbody></table></div>`
+        : `<div style="color:var(--text-muted);text-align:center;padding:10px">لا توجد حجوزات قادمة</div>`;
+    }
+    const f = document.getElementById("irForm");
+    if(irSel){ f.hidden = false; f.innerHTML = irFormHTML(irSel.date, irSel.p, irSel.b); } else { f.hidden = true; f.innerHTML = ""; }
+  }
+  function irCollect(){
+    const tools = [...document.querySelectorAll("#irForm [data-irtool]:checked")].map(x=>x.dataset.irtool);
+    return {cls:document.getElementById("irCls").value.trim(), subject:document.getElementById("irSubj").value.trim(), lesson:document.getElementById("irLesson").value.trim(),
+      notes:document.getElementById("irNotes").value.trim(), tools, tablets:tools.includes("tablets") ? (+document.getElementById("irTabN").value||0) : 0};
+  }
+  (function wireIroom(){
+    const v = document.getElementById("view-iroom"); if(!v) return;
+    document.getElementById("irXls").addEventListener("click", ()=>{
+      const up = irActive().filter(b=>b.date>=todayISO()).sort((a,b)=>a.date.localeCompare(b.date)||a.period-b.period);
+      exportRowsAsXlsx("حجوزات-الغرفة-التفاعلية.xlsx","الحجوزات",["التاريخ","اليوم","الحصة","المعلم","الصف","المادة","الدرس","الأدوات","تشغيل الصوت","ملاحظات","التجهيز"],
+        up.map(b=>[b.date, dateToArDay(b.date)||"", b.period, b.teacherName, b.cls||"", b.subject||"", b.lesson||"", (b.tools||[]).map(k=>irTool(k)[2]+(k==="tablets"&&b.tablets?" ×"+b.tablets:"")).join("، "), (b.tools||[]).includes("sound")?"نعم":"", b.notes||"", b.ready?"جاهزة":"لم تُجهّز"]));
+    });
+    v.addEventListener("click", async e=>{
+      const wk = e.target.closest("[data-irweek]"); if(wk){ const n = +wk.dataset.irweek; irWeek = n===0 ? 0 : irWeek+n; irSel = null; renderIroom(false); return; }
+      if(e.target.closest("[data-irclose]")){ irSel = null; renderIroom(false); return; }
+      const nw = e.target.closest("[data-irnew]");
+      if(nw){ const [d,p] = nw.dataset.irnew.split("|"); irSel = {date:d, p:+p, b:null}; renderIroom(false); document.getElementById("irForm").scrollIntoView({behavior:"smooth",block:"start"}); return; }
+      const op = e.target.closest("[data-iropen]");
+      if(op){ const b = ir.list.find(x=>x.id===op.dataset.iropen); if(!b) return;
+        if(irMine(b)){ irSel = {date:b.date, p:b.period, b}; renderIroom(false); document.getElementById("irForm").scrollIntoView({behavior:"smooth",block:"start"}); }
+        else { document.getElementById("irMgrBox").scrollIntoView({behavior:"smooth"}); }
+        return; }
+      const btn = e.target.closest("[data-irbook],[data-irsave],[data-irdel],[data-irready]"); if(!btn || btn.disabled) return;
+      try{
+        btn.disabled = true;
+        if(btn.dataset.irbook){ const [d,p] = btn.dataset.irbook.split("|"); await recApi("iroom","POST",Object.assign({date:d, period:+p}, irCollect())); irSel = null; toast("✅ تم حجز الغرفة التفاعلية — سيُبلَّغ الدعم الفني بالأدوات المطلوبة"); }
+        else if(btn.dataset.irsave){ await recApi("iroom","PUT",irCollect(),btn.dataset.irsave); irSel = null; toast("💾 حُفظ التعديل"); }
+        else if(btn.dataset.irdel){ if(!confirm("إلغاء هذا الحجز؟")){ btn.disabled=false; return; } await recApi("iroom","DELETE",null,btn.dataset.irdel); irSel = null; toast("🗑️ أُلغي الحجز"); }
+        else if(btn.dataset.irready){ await recApi("iroom","PUT",{ready:btn.dataset.v==="1"},btn.dataset.irready); toast(btn.dataset.v==="1"?"✅ سُجّل تجهيز الغرفة":"↩ أُلغي التجهيز"); }
+        await renderIroom(true);
+      }catch(err){ btn.disabled = false; toast(err.message==="taken" ? "⚠️ هذه الحصة حُجزت للتو من معلم آخر — اختر حصة أخرى" : "⚠️ تعذّر الحفظ: "+err.message); if(err.message==="taken") renderIroom(true); }
+    });
+  })();
   /* ======================= الدعم الفني للأجهزة المدرسية ======================= */
   let tk = {list:[], isMgr:false, managers:[], cats:[], pris:[], statuses:[]};
   const TK_PRI_CLS = {"عاجل":"bad","متوسط":"wait","منخفض":"neutral"};

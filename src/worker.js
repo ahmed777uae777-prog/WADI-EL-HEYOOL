@@ -449,6 +449,66 @@ async function techManagers(db, teachers) {
   if (cfg && Array.isArray(cfg.managers)) return new Set(cfg.managers.map(String));
   return new Set(teachers.filter((t) => /مريم/.test(t.name || "") && /الكعب/.test(t.name || "")).map((t) => t.id));
 }
+/* ---------------- حجز الغرفة التفاعلية (kind=iroom) ----------------
+   One booking per (date, period). Every signed-in user sees the week's bookings (to know what is
+   free); teachers book/cancel their own; admin and the tech-support managers see the tools to
+   prepare (sound, screen, tablets...) and mark the room ready. */
+const IROOM_TOOLS = ["sound", "mic", "screen", "projector", "pc", "tablets", "vr", "doccam", "robots", "printer3d", "wifi", "clickers", "lights", "ac"];
+async function handleIroom(db, request, user, url) {
+  const teachers = (await getDoc(db, "school/teachers"))?.list || [];
+  const isAdmin = user.role === "admin";
+  const mgrs = await techManagers(db, teachers);
+  const isMgr = isAdmin || (user.teacherId && mgrs.has(user.teacherId));
+  const out = (r) => ({ ...JSON.parse(r.data), id: r.id, teacherId: r.teacher_id, created: r.created, updated: r.updated });
+  const isDate = (d) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : "");
+  if (request.method === "GET") {
+    const from = isDate(url.searchParams.get("from")) || "0000-00-00", to = isDate(url.searchParams.get("to")) || "9999-12-31";
+    const rows = (await db.prepare("SELECT * FROM records WHERE kind = 'iroom' ORDER BY created DESC LIMIT 4000").all()).results || [];
+    const list = rows.map(out).filter((b) => b.date >= from && b.date <= to);
+    return json({ list, isMgr, tools: IROOM_TOOLS });
+  }
+  const now = Date.now(), by = user.name || (isAdmin ? "الإدارة" : "");
+  if (request.method === "POST") {
+    const b = await request.json().catch(() => ({}));
+    const date = isDate(b.date), period = Number(b.period);
+    if (!date || !(period >= 1 && period <= 8)) return json({ error: "missing_fields" }, 400);
+    const tid = isAdmin ? (b.teacherId ? String(b.teacherId) : "admin") : user.teacherId;
+    const t = teachers.find((x) => x.id === tid);
+    if (!tid || (!t && tid !== "admin")) return json({ error: "forbidden" }, 403);
+    const taken = (await db.prepare("SELECT data FROM records WHERE kind = 'iroom'").all()).results
+      .map((r) => JSON.parse(r.data)).some((x) => x.date === date && x.period === period && x.status !== "ملغى");
+    if (taken) return json({ error: "taken" }, 409);
+    const data = { date, period, cls: clip(b.cls, 80).trim(), subject: clip(b.subject, 60).trim(), lesson: clip(b.lesson, 200).trim(),
+      tools: (Array.isArray(b.tools) ? b.tools : []).filter((x) => IROOM_TOOLS.includes(x)), tablets: Math.max(0, Math.min(60, Number(b.tablets) || 0)),
+      notes: clip(b.notes, 400).trim(), teacherName: t ? t.name : "الإدارة", by, status: "محجوز", ready: false };
+    const rid = "ir" + randHex(8);
+    await db.prepare("INSERT INTO records (id, kind, teacher_id, data, created, updated) VALUES (?, 'iroom', ?, ?, ?, ?)").bind(rid, tid, JSON.stringify(data), now, now).run();
+    return json({ ok: true, id: rid });
+  }
+  const id = url.searchParams.get("id") || "";
+  const row = id ? await db.prepare("SELECT * FROM records WHERE id = ? AND kind = 'iroom'").bind(id).first() : null;
+  if (!row) return json({ error: "not_found" }, 404);
+  const mine = row.teacher_id === user.teacherId || (isAdmin && row.teacher_id === "admin");
+  if (!isMgr && !mine) return json({ error: "forbidden" }, 403);
+  const cur = JSON.parse(row.data);
+  if (request.method === "DELETE") {
+    await db.prepare("DELETE FROM records WHERE id = ?").bind(id).run(); return json({ ok: true });
+  }
+  if (request.method !== "PUT") return json({ error: "method_not_allowed" }, 405);
+  const b = await request.json().catch(() => ({}));
+  const next = { ...cur };
+  if (mine && cur.status !== "ملغى") {
+    if (Array.isArray(b.tools)) next.tools = b.tools.filter((x) => IROOM_TOOLS.includes(x));
+    if ("tablets" in b) next.tablets = Math.max(0, Math.min(60, Number(b.tablets) || 0));
+    for (const k of ["cls", "subject", "lesson", "notes"]) if (k in b) next[k] = clip(b[k], k === "notes" ? 400 : 200).trim();
+    if (Array.isArray(b.tools) || "tablets" in b) next.ready = false;
+  }
+  if (b.cancel) { next.status = "ملغى"; next.cancelledBy = by; }
+  if (isMgr && "ready" in b) { next.ready = !!b.ready; next.readyBy = by; next.readyAt = now; next.prepNote = clip(b.prepNote, 300).trim(); }
+  await db.prepare("UPDATE records SET data = ?, updated = ? WHERE id = ?").bind(JSON.stringify(next), now, id).run();
+  return json({ ok: true });
+}
+
 function techFields(b) {
   const cat = TECH_CATS.includes(b.cat) ? b.cat : "أخرى";
   return { cat, sub: cat === "استشارة فنية" && TECH_SUBS.includes(b.sub) ? b.sub : "", place: clip(b.place, 80).trim(), device: clip(b.device, 80).trim(),
@@ -542,6 +602,7 @@ async function handleRecords(db, request, user, url) {
   if (!user) return json({ error: "unauthorized" }, 401);
   const kind = url.searchParams.get("kind");
   if (kind === "tech") return handleTech(db, request, user, url);
+  if (kind === "iroom") return handleIroom(db, request, user, url);
   if (kind !== "duty" && kind !== "visit" && kind !== "bonus") return json({ error: "bad_kind" }, 400);
   const isAdmin = user.role === "admin", id = url.searchParams.get("id") || "";
   if (kind === "bonus" && request.method !== "GET" && !isAdmin) return json({ error: "forbidden" }, 403);
