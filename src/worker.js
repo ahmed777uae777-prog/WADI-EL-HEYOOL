@@ -30,6 +30,10 @@ async function ensureSchema(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS file_meta (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, chunks INTEGER NOT NULL, created INTEGER NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS records (id TEXT PRIMARY KEY, kind TEXT NOT NULL, teacher_id TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL)"),
     db.prepare("CREATE INDEX IF NOT EXISTS records_kind ON records (kind, teacher_id)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS room_msgs (id TEXT PRIMARY KEY, room TEXT NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL, created INTEGER NOT NULL)"),
+    db.prepare("CREATE INDEX IF NOT EXISTS room_msgs_room ON room_msgs (room, created)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS rtc_sig (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, frm TEXT NOT NULL, too TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, created INTEGER NOT NULL)"),
+    db.prepare("CREATE TABLE IF NOT EXISTS rtc_presence (room TEXT NOT NULL, uid TEXT NOT NULL, name TEXT NOT NULL, state TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (room, uid))"),
     db.prepare("CREATE TABLE IF NOT EXISTS file_chunks (id TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, idx))"),
   ]);
   schemaReady = true;
@@ -701,6 +705,105 @@ async function handlePlan(db, request, user) {
   return json({ ok: true, state: next });
 }
 
+/* ---------------- غرف النقاش: chat + live audio/video (WebRTC mesh) ----------------
+   Rooms (doc "rooms:list", unreachable through /api/doc) are created by the admin, who picks the
+   member teachers. Messages live in room_msgs. Calls are peer-to-peer WebRTC; this endpoint is only
+   the signalling relay (rtc_sig) and presence (rtc_presence). When the admin adds Cloudflare TURN
+   secrets (TURN_KEY_ID, TURN_KEY_API_TOKEN) calls are relayed through Cloudflare's network, which
+   keeps quality up on school / mobile networks that block direct connections. */
+async function roomsDoc(db) { const d = (await getDoc(db, "rooms:list")) || {}; d.rooms = Array.isArray(d.rooms) ? d.rooms : []; return d; }
+async function iceServers(env) {
+  const base = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return { servers: base, turn: false };
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: "POST", headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ ttl: 43200 }) });
+    if (!r.ok) return { servers: base, turn: false };
+    const j = await r.json(); const ice = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
+    return { servers: ice.length ? ice : base, turn: !!ice.length };
+  } catch { return { servers: base, turn: false }; }
+}
+async function handleRooms(db, request, user, url, env) {
+  if (!user) return json({ error: "unauthorized" }, 401);
+  const isAdmin = user.role === "admin";
+  const uid = isAdmin ? "admin" : user.teacherId; if (!uid) return json({ error: "forbidden" }, 403);
+  const name = user.name || (isAdmin ? "المدير" : "");
+  const a = url.searchParams.get("a") || "list";
+  const now = Date.now();
+  const doc = await roomsDoc(db);
+  const canSee = (r) => isAdmin || (r.members || []).includes(uid);
+  const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+  const room = doc.rooms.find((r) => r.id === String(body.room || url.searchParams.get("room") || ""));
+  if (a === "list") {
+    const vis = doc.rooms.filter(canSee);
+    const last = {};
+    for (const r of vis) { const m = await db.prepare("SELECT created, name FROM room_msgs WHERE room = ? ORDER BY created DESC LIMIT 1").bind(r.id).first(); if (m) last[r.id] = m; }
+    const live = {};
+    const pres = (await db.prepare("SELECT room, COUNT(*) AS n FROM rtc_presence WHERE seen > ? GROUP BY room").bind(now - 15000).all()).results || [];
+    pres.forEach((p) => { live[p.room] = p.n; });
+    const teachers = isAdmin ? ((await getDoc(db, "school/teachers"))?.list || []).filter((t) => t.active !== false && !t.isAdmin).map((t) => ({ id: t.id, name: t.name, subject: t.subject || "" })) : undefined;
+    return json({ rooms: vis.map((r) => ({ ...r, last: last[r.id] || null, live: live[r.id] || 0 })), me: uid, isAdmin, teachers });
+  }
+  if (a === "save" || a === "delete") {
+    if (!isAdmin) return json({ error: "forbidden" }, 403);
+    if (a === "delete") { doc.rooms = doc.rooms.filter((r) => r.id !== room?.id); await putDoc(db, "rooms:list", doc); if (room) await db.prepare("DELETE FROM room_msgs WHERE room = ?").bind(room.id).run(); return json({ ok: true }); }
+    const nm = clip(body.name, 80).trim(); if (!nm) return json({ error: "missing_name" }, 400);
+    const members = [...new Set((Array.isArray(body.members) ? body.members : []).map(String))].slice(0, 120);
+    if (room) Object.assign(room, { name: nm, members, icon: clip(body.icon, 8) || room.icon, desc: clip(body.desc, 200).trim() });
+    else doc.rooms.push({ id: "rm" + randHex(6), name: nm, members, icon: clip(body.icon, 8) || "💬", desc: clip(body.desc, 200).trim(), created: now, by: name });
+    await putDoc(db, "rooms:list", doc); return json({ ok: true });
+  }
+  if (!room || !canSee(room)) return json({ error: "forbidden" }, 403);
+  if (a === "msgs") {
+    const since = Number(url.searchParams.get("since")) || 0;
+    const rows = (await db.prepare("SELECT * FROM room_msgs WHERE room = ? AND created > ? ORDER BY created DESC LIMIT 150").bind(room.id, since).all()).results || [];
+    return json({ msgs: rows.reverse().map((m) => ({ id: m.id, uid: m.uid, name: m.name, created: m.created, ...JSON.parse(m.data) })) });
+  }
+  if (a === "send") {
+    const text = clip(body.text, 2000).trim();
+    const voice = typeof body.voice === "string" && /^data:audio\/[a-z0-9.+-]+(;codecs=[a-z0-9.,]+)?;base64,/i.test(body.voice) && body.voice.length < 700000 ? body.voice : "";
+    if (!text && !voice) return json({ error: "empty" }, 400);
+    const id = "m" + now.toString(36) + randHex(3);
+    await db.prepare("INSERT INTO room_msgs (id, room, uid, name, data, created) VALUES (?, ?, ?, ?, ?, ?)").bind(id, room.id, uid, name, JSON.stringify({ text, voice, dur: Math.min(120, Number(body.dur) || 0) }), now).run();
+    return json({ ok: true, id, created: now });
+  }
+  if (a === "delmsg") {
+    const m = await db.prepare("SELECT uid FROM room_msgs WHERE id = ? AND room = ?").bind(String(body.id || ""), room.id).first();
+    if (!m || (m.uid !== uid && !isAdmin)) return json({ error: "forbidden" }, 403);
+    await db.prepare("DELETE FROM room_msgs WHERE id = ?").bind(String(body.id)).run(); return json({ ok: true });
+  }
+  // ---- live call ----
+  const state = JSON.stringify({ cam: !!body.cam, mic: !!body.mic, screen: !!body.screen, hand: !!body.hand });
+  const peers = async () => ((await db.prepare("SELECT uid, name, state FROM rtc_presence WHERE room = ? AND seen > ? AND uid != ?").bind(room.id, now - 15000, uid).all()).results || []).map((p) => ({ uid: p.uid, name: p.name, ...JSON.parse(p.state) }));
+  if (a === "join") {
+    await db.prepare("INSERT INTO rtc_presence (room, uid, name, state, seen) VALUES (?, ?, ?, ?, ?) ON CONFLICT(room, uid) DO UPDATE SET name = excluded.name, state = excluded.state, seen = excluded.seen").bind(room.id, uid, name, state, now).run();
+    await db.prepare("DELETE FROM rtc_sig WHERE created < ?").bind(now - 120000).run();
+    const last = (await db.prepare("SELECT MAX(id) AS m FROM rtc_sig").first())?.m || 0;
+    const ice = await iceServers(env);
+    return json({ ok: true, me: uid, peers: await peers(), since: last, ice: ice.servers, turn: ice.turn });
+  }
+  if (a === "poll") {
+    await db.prepare("INSERT INTO rtc_presence (room, uid, name, state, seen) VALUES (?, ?, ?, ?, ?) ON CONFLICT(room, uid) DO UPDATE SET state = excluded.state, seen = excluded.seen").bind(room.id, uid, name, state, now).run();
+    const since = Number(body.since) || 0;
+    const sigs = (await db.prepare("SELECT id, frm, type, payload FROM rtc_sig WHERE room = ? AND id > ? AND (too = ? OR too = '*') AND frm != ? ORDER BY id LIMIT 200").bind(room.id, since, uid, uid).all()).results || [];
+    const maxId = sigs.length ? sigs[sigs.length - 1].id : since;
+    return json({ peers: await peers(), sigs: sigs.map((x) => ({ id: x.id, from: x.frm, type: x.type, payload: JSON.parse(x.payload) })), since: maxId });
+  }
+  if (a === "sig") {
+    const to = String(body.to || ""), type = String(body.type || "");
+    if (!to || !["offer", "answer", "ice", "bye", "react"].includes(type)) return json({ error: "bad" }, 400);
+    const payload = JSON.stringify(body.payload ?? null); if (payload.length > 60000) return json({ error: "too_big" }, 413);
+    await db.prepare("INSERT INTO rtc_sig (room, frm, too, type, payload, created) VALUES (?, ?, ?, ?, ?, ?)").bind(room.id, uid, to, type, payload, now).run();
+    return json({ ok: true });
+  }
+  if (a === "leave") {
+    await db.prepare("DELETE FROM rtc_presence WHERE room = ? AND uid = ?").bind(room.id, uid).run();
+    await db.prepare("INSERT INTO rtc_sig (room, frm, too, type, payload, created) VALUES (?, ?, '*', 'bye', 'null', ?)").bind(room.id, uid, now).run();
+    return json({ ok: true });
+  }
+  return json({ error: "bad_action" }, 400);
+}
+
 async function handlePoints(db, request, user) {
   if (!user) return json({ error: "unauthorized" }, 401);
   const isAdmin = user.role === "admin";
@@ -965,6 +1068,7 @@ export default {
           }
           case "/api/points": return handlePoints(db, request, await currentUser(db, request));
           case "/api/plan": return handlePlan(db, request, await currentUser(db, request));
+          case "/api/rooms": return handleRooms(db, request, await currentUser(db, request), url, env);
           case "/api/records": return handleRecords(db, request, await currentUser(db, request), url);
           case "/api/portfolio": return handlePortfolio(db, request, await currentUser(db, request), url);
           case "/api/image": return handleImage(db, env, request, await currentUser(db, request));
